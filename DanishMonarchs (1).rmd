@@ -1,13 +1,12 @@
 ---
 title: "Danish Kings"
-author: "Lasse B Nielsen"
-date: "2025-01-10"
+author: "Lasse Nielsen"
+date: "2026-31-03"
 output: html_document
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-na.rm = TRUE
 ```
 
 
@@ -21,46 +20,62 @@ Make sure to first create an  `.Rproj` workspace with a `data/` folder where you
 
 List what is the
 
-separator:_______  
+separator: Comma
 
 2. Create a `kings` object in R with the different functions below and inspect the different outputs.
 -  `read.csv()`
 -  `read_csv()`
 -  `read.csv2()` 
 -  `read_csv2()`
-```{r eval=FALSE}
-library(tidyverse)
+```{r eval=TRUE}
 # FILL IN THE CODE BELOW and review the outputs
-kings1 <- read.csv("data/kings.csv")
+kings1 <- read.csv("kings.csv")
 
-kings2 <- read_csv("data/kings.csv")
+kings2 <- readr::read_csv("kings.csv")
 
-kings3 <- read.csv2("data/kings.csv")
+kings3 <- read.csv2("kings.csv")
 
-kings4 <- read_csv2( "data/kings.csv")
+kings4 <- readr::read_csv2("kings.csv")
 ```
 Answer: 
 1. Which of these functions is a `tidyverse` function? Read data with it below into a `kings` object
+#read_csv() is the tidyverse function.
+
 2. What is the result of running `class()` on the `kings` object created with a tidyverse function.
+#[1] "spec_tbl_df" "tbl_df"      "tbl"         "data.frame" 
+
 3. How many columns does the object have when created with these different functions?
+
+#ncol(kings) - 11
+
 4. Show the dataset so that we can see how R interprets each column
+
+#View(kings)
 
 ```{r eval = TRUE}
 # COMPLETE THE BLANKS BELOW WITH YOUR CODE, then turn the 'eval' flag in this chunk to TRUE.
 
-kings <- (kings1)
+kings <- readr::read_csv(
+  "kings.csv",
+  na = c("", "NULL"),
+  col_types = readr::cols(
+    Start_year = readr::col_double(),
+    End_year = readr::col_double()
+  )
+)
 
-class(kings1)
+kings <- dplyr::mutate(
+  kings,
+  duration = End_year - Start_year
+)
+
+class(kings)
 
 
-____(kings)
+ncol(kings)
 
 
-____(kings)
-
-
-```
-```{r}
+head(kings)
 
 
 ```
@@ -77,6 +92,11 @@ Create a new column called  `duration` in the kings dataset, utilizing the `muta
 
 ```{r}
 # YOUR CODE
+kings$Start_year <- as.numeric(kings$Start_year)
+kings$End_year <- as.numeric(kings$End_year)
+kings$duration <- kings$End_year - kings$Start_year
+dplyr::glimpse(kings)
+
 ```
 
 ## Calculate the average duration of reign for all rulers
@@ -89,7 +109,10 @@ Do you remember how to calculate an average on a vector object? If not, review t
 
 
 ```{r}
+# YOUR CODE
+mean(kings$duration, na.rm = TRUE)
 
+dplyr::summarize(kings, average_duration = mean(duration, na.rm = TRUE))
 ```
 
 ## How many and which kings enjoyed a longer-than-average duration of reign?
@@ -97,10 +120,14 @@ Do you remember how to calculate an average on a vector object? If not, review t
 You have calculated the average duration above. Use it now to `filter()` the `duration` column in  `kings` dataset. Display the result and also  count the resulting rows with `count()`
 
 ```{r}
-Startvector <- c(kings1$Start_year)
-Slutvector <- c(kings1$End_year)
-mean(duration)
+# YOUR CODE
+kings |>
+  dplyr::filter(duration > mean(duration, na.rm = TRUE)) |>
+  dplyr::select(Name, duration)
 
+kings |>
+  dplyr::filter(duration > mean(duration, na.rm = TRUE)) |>
+  dplyr::count()
 ```
 
 
@@ -112,6 +139,19 @@ mean(duration)
 
 ```{r}
 # YOUR CODE
+three_longest <- kings |>
+  dplyr::arrange(desc(duration)) |>
+  dplyr::slice(1:3) |>
+  dplyr::mutate(
+    Days = purrr::map2_int(
+      Start_year, End_year,
+      ~ (.y - .x) * 365 + sum(seq(.x, .y, by = 1) %% 4 == 0 &
+                              (seq(.x, .y, by = 1) %% 100 != 0 |
+                               seq(.x, .y, by = 1) %% 400 == 0))
+    )
+  )
+
+three_longest
 ```
 
 
@@ -126,6 +166,23 @@ What is the long-term trend in the duration of reign among Danish monarchs? How 
 
 ```{r}
 # YOUR CODE
+library(ggplot2)
+
+kings <- dplyr::mutate(
+  kings,
+  midyear = Start_year + (End_year - Start_year) / 2
+)
+
+ggplot(kings, aes(x = midyear, y = duration)) +
+  geom_point() +
+  geom_smooth() +
+  labs(
+    title = "Duration of reign among Danish monarchs through time",
+    x = "Midyear of reign",
+    y = "Duration of reign (years)"
+  ) +
+  theme_bw() +
+  theme(text = element_text(size = 14))
 ```
 
 And to submit this rmarkdown, knit it into html. But first, clean up the code chunks, adjust the date, rename the author and change the `eval=FALSE` flag to `eval=TRUE` so your script actually generates an output.
