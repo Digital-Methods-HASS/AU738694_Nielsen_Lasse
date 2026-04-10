@@ -1,0 +1,270 @@
+---
+title: "Make Countries Move"
+author: "Lasse Nielsen"
+date: "10/4/2026"
+output: html_document
+---
+
+```{r setup, include=TRUE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#  Explore global development with R
+In this exercise, you will load a filtered `gapminder` dataset -  with a subset of data on global development from 1952 - 2007 in increments of 5 years - to capture the period between the Second World War and the Global Financial Crisis. 
+
+**Your task: Explore the data and visualise it in both static and animated ways, providing answers and solutions to 7 questions/tasks within this script.** 
+
+- **Submit to Github this script with solutions and its knitted version.**  
+- **Submit to Brightspace a document with the (1) URL of this script and its knitted version in Github (2) answer of 250 words and a (3) visualisation of the Final Question**
+
+## Get the necessary packages
+First, start with installing and activating the relevant packages `tidyverse`, `gganimate`, and `gapminder` if you do not have them already. 
+*Pay attention to what warning messages you get when installing `gganimate`, as your computer might need other packages than `gifski` and `av`*
+
+```{r libraries, echo = TRUE}
+# install.packages("gganimate")
+# install.packages("gifski")
+# install.packages("av")
+# install.packages("gapminder")
+library(tidyverse)
+library(gganimate)
+library(gifski)
+library(av)
+library(gapminder)
+```
+
+## Look at the data and tackle the tasks
+First, see which specific years are actually represented in the dataset and what variables are being recorded for each country. Note that when you run the cell below, Rmarkdown will give you two results - one for each line - that you can flip between.
+```{r}
+str(gapminder)
+unique(gapminder$year)
+head(gapminder)
+```
+
+The dataset contains information on each country in the sampled year, its continent, life expectancy, population, and GDP per capita.
+
+Let's plot all the countries in 1952.
+```{r 1957}
+theme_set(theme_bw())  # set theme to white background for better visibility
+
+ggplot(subset(gapminder, year == 1952), aes(gdpPercap, lifeExp, size = pop)) +
+  geom_point() +
+  scale_x_log10() +
+  ggtitle("Figure 01")
+```
+
+...
+
+We see an interesting spread with an outlier to the right. Explore who it is so you can answer question 2 below!
+
+
+Next, you can generate a similar plot for 2007 and compare the differences
+```{r 2007}
+ggplot(subset(gapminder, year == 2007), aes(gdpPercap, lifeExp, size = pop)) +
+  geom_point() +
+  scale_x_log10() +
+  ggtitle("Figure 02")
+```
+
+...
+
+The black bubbles are a bit hard to read, the comparison would be easier with a bit more visual differentiation.
+
+### Questions for the static figures:
+
+1. *Answer: why does it make sense to have a log10 scale (`scale_x_log10()`) on the x axis?* (hint: try to comment it out and observe the result)
+
+##A log10 scale makes sense because GDP per capita differs by very large amounts across countries. Without the log scale, a few very rich countries stretch the x axis and most countries become compressed together. Using scale_x_log10() makes the plot easier to read and makes differences among low- and middle-income countries more visible.
+
+2. *Answer: In Figure 1: Who is the outlier (the richest country in 1952) far right on the x axis?* 
+##Kuwait
+
+3. *Fix Figures 1 and 2: Differentiate the **continents** by color, and fix the axis labels and units to be more legible (**Hint**: the 2.50e+08 is so called "scientific notation". You want to eliminate it.)*
+
+ggplot(subset(gapminder, year == 1952),
+       aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  labs(
+    title = "Figure 1: Countries in 1952",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  theme_bw()
+  
+  ggplot(subset(gapminder, year == 2007),
+       aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  labs(
+    title = "Figure 2: Countries in 2007",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  theme_bw()
+
+4. *Answer: What are the five richest countries in the world in 2007?*
+## 1.Norway, 2. Kuwait, 3. Singapore, 4. US, 5. Ireland
+
+
+
+##  Make it move!
+
+The comparison would be easier if we had the two graphs together, animated. We have a lovely tool in R to do this: the `gganimate` package. Beware that there may be other packages your operating system needs in order to glue interim images into an animation or video. Read the messages when installing the package.
+
+Also, there are *two* ways of animating the gapminder ggplot.
+
+### Option 1: Animate using transition_states() 
+
+The first step is to create the object-to-be-animated
+```{r anim1 start}
+anim <- ggplot(gapminder, aes(gdpPercap, lifeExp, size = pop)) +
+  geom_point() +
+  scale_x_log10()  # convert x to log scale
+anim
+```
+
+...
+
+This plot collates all the points across time. The next step is to split it into years and animate it. This may take some time, depending on the processing power of your computer (and other things you are asking it to do). Beware that the animation might appear in the bottom right 'Viewer' pane, not in this rmd preview. You need to `knit` the document to get the visual inside an html file.
+
+```{r anim1}
+anim + transition_states(year, 
+                      transition_length = 1,
+                      state_length = 1)
+
+```
+...
+
+Notice how the animation moves jerkily, 'jumping' from one year to the next 12 times in total. This is a bit clunky, which is why it's good we have another option. 
+
+
+### Option 2 Animate using transition_time()
+This option smooths the transition between different 'frames', because it interpolates and adds transitional years where there are gaps in the timeseries data.
+
+```{r anim2}
+anim2 <- ggplot(gapminder, aes(gdpPercap, lifeExp, size = pop)) +
+  geom_point() +
+  scale_x_log10() + # convert x to log scale
+  transition_time(year)
+anim2
+```
+
+The much smoother movement in Option 2 will be much more noticeable if you add a title to the chart, that will page through the years corresponding to each frame.
+
+Now, choose one of the animation options and get it to work. You may need to troubleshoot your installation of `gganimate` and other packages 
+
+### Tasks for the animations:
+
+5. *Can you add a title to one or both of the animations above that will change* 
+ *in sync with the animation?* *(**Hint**: search labeling for `transition_states()` and `transition_time()` functions respectively)*
+ anim2 <- ggplot(gapminder,
+                aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  labs(
+    title = "Global development in {frame_time}",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  transition_time(year) +
+  theme_bw()
+
+anim2
+
+
+6. *Can you made the axes' labels and units more readable? Consider expanding the abbreviated labels as well as the scientific notation in the legend and x axis to whole numbers. Also, differentiate the countries from different continents by color*
+
+anim2 <- ggplot(gapminder,
+                aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  labs(
+    title = "Global development in {frame_time}",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  transition_time(year) +
+  theme_bw()
+
+animate(anim2, renderer = gifski_renderer())
+
+anim2 <- ggplot(gapminder,
+                aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  labs(
+    title = "Global development in {frame_time}",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  transition_time(year) +
+  theme_bw()
+
+animate(anim2, renderer = gifski_renderer())
+
+scale_size_continuous(labels = scales::label_number(scale = 1e-6, suffix = " million"))
+
+anim2 <- ggplot(gapminder,
+                aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(scale = 1e-6, suffix = " million")) +
+  labs(
+    title = "Global development in {frame_time}",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  transition_time(year) +
+  theme_bw()
+
+### Final Question
+7. **Is the world a better place today than it was in the year you were born?** *Answer this question using the gapminder data.  Define better either as more prosperous, more free, more healthy, or suggest another measure that you can get from gapminder. Submit a 250 word answer with an illustration to Brightspace. Include a URL in your Brightspace submission that links to the coded solutions in Github. [Hint: if you wish to have more data than is in the filtered gapminder, you can load either the `gapminder_unfiltered` dataset or download more historical data at https://www.gapminder.org/data/ ]*
+
+gapminder %>%
+  filter(year %in% c(2002, 2007)) %>%
+  ggplot(aes(x = gdpPercap, y = lifeExp, size = pop, color = continent)) +
+  geom_point(alpha = 0.7) +
+  scale_x_log10(labels = scales::label_number(big.mark = ",")) +
+  scale_size_continuous(labels = scales::label_number(big.mark = ",")) +
+  facet_wrap(~year) +
+  labs(
+    title = "Comparing the world in 2002 and 2007",
+    x = "GDP per capita (US dollars, log scale)",
+    y = "Life expectancy (years)",
+    size = "Population",
+    color = "Continent"
+  ) +
+  theme_bw()
+
+gapminder %>%
+  filter(year %in% c(2002, 2007)) %>%
+  group_by(year) %>%
+  summarise(
+    weighted_lifeExp = weighted.mean(lifeExp, pop, na.rm = TRUE),
+    weighted_gdpPercap = weighted.mean(gdpPercap, pop, na.rm = TRUE)
+  )
+##To answer whether the world is a better place today than when I was born, I define “better” mainly as being healthier and more prosperous. In the gapminder data, these ideas can be measured through life expectancy and GDP per capita. These indicators do not show everything about quality of life, but they are useful for comparing long-term development across countries.
+
+##Comparing 2002 and 2007, the data suggests that the world became better overall. In the 2007 figure, many countries have moved upward, which means that life expectancy increased. Many countries also moved to the right, showing higher GDP per capita. This indicates that, in general, people were living longer and countries were becoming wealthier.
+
+##However, the data also shows that progress was not equal everywhere. Countries in Europe and Oceania generally remained much richer and healthier than many countries in Africa. Some countries improved more quickly than others, and inequality between regions was still very visible. This means that the world may have become better on average without becoming equally better for everyone.
+
+##Based on the gapminder data, I would therefore say that the world was a better place in 2007 than in 2002. Average levels of prosperity and health improved, and many countries experienced progress. At the same time, the figures remind us that development is uneven, so “better” should be understood as a general trend rather than something true for every country in the same way.
