@@ -1,0 +1,186 @@
+---
+title: "Immigration animation: Iran and Ukraine"
+author: "Lasse Nielsen"
+date: "2026-08-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+## Purpose
+
+This document imports immigration data from Statistics Denmark, cleans the two datasets, combines the observations for Iran and Ukraine, and produces an animated comparison covering 1980–2025.
+
+## Load packages
+
+```{r packages}
+library(tidyverse)
+library(gganimate)
+library(gifski)
+library(scales)
+```
+
+## Import and clean the data
+
+The Statistics Denmark CSV files use semicolons and contain two introductory lines. The following function imports a file, converts it from wide to long format, removes the Statistics Denmark footnote, and calculates one total for each country and year.
+
+```{r import-function}
+read_immigration_data <- function(file_name, country_name) {
+
+  data <- read_delim(
+    file = file_name,
+    delim = ";",
+    skip = 2,
+    show_col_types = FALSE,
+    trim_ws = TRUE
+  )
+
+  # Rename the first four columns.
+  names(data)[1:4] <- c(
+    "country",
+    "citizenship",
+    "sex",
+    "age"
+  )
+
+  data |>
+    # Fill cells where Statistics Denmark omits repeated category names.
+    fill(country, citizenship, sex) |>
+
+    # Remove empty rows and the revision note imported as data.
+    filter(
+      !is.na(age),
+      age != "",
+      !str_detect(country, "^Tallene fra")
+    ) |>
+
+    # Convert the separate year columns into year and value columns.
+    pivot_longer(
+      cols = matches("^\\d{4}$"),
+      names_to = "year",
+      values_to = "immigrants"
+    ) |>
+
+    mutate(
+      country = country_name,
+      year = as.integer(year),
+      immigrants = as.numeric(immigrants)
+    ) |>
+
+    # Sum all citizenship, sex, and age categories by year.
+    group_by(country, year) |>
+    summarise(
+      immigrants = sum(immigrants, na.rm = TRUE),
+      .groups = "drop"
+    )
+}
+```
+
+## Read the Iranian and Ukrainian datasets
+
+Both CSV files must be located in the same folder as this R Markdown file.
+
+```{r read-data}
+iran <- read_immigration_data(
+  file_name = "Iran.csv",
+  country_name = "Iran"
+)
+
+ukraine <- read_immigration_data(
+  file_name = "Ukraine total.csv",
+  country_name = "Ukraine"
+)
+```
+
+## Combine the datasets
+
+The two cleaned datasets are combined into one data frame. The filter ensures that only Iran and Ukraine appear in the visualization.
+
+```{r combine-data}
+immigration <- bind_rows(iran, ukraine) |>
+  filter(country %in% c("Iran", "Ukraine"))
+
+head(immigration)
+glimpse(immigration)
+```
+
+## Check the resulting observations
+
+There should be one observation per country for every year from 1980 through 2025.
+
+```{r check-data}
+immigration |>
+  count(country)
+
+immigration |>
+  count(country, year) |>
+  filter(n != 1)
+```
+
+## Create the animated graph
+
+```{r create-plot}
+immigration_plot <- ggplot(
+  immigration,
+  aes(
+    x = year,
+    y = immigrants,
+    colour = country,
+    group = country
+  )
+) +
+  geom_line(linewidth = 1.5) +
+  geom_point(size = 2.5) +
+  scale_x_continuous(
+    breaks = seq(1980, 2025, by = 5),
+    limits = c(1980, 2025)
+  ) +
+  scale_y_continuous(
+    labels = label_number(
+      big.mark = ".",
+      decimal.mark = ","
+    ),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Immigration to Denmark from Iran and Ukraine",
+    subtitle = "Development up to {frame_along}",
+    x = "Year",
+    y = "Number of immigrants",
+    colour = "Country",
+    caption = "Source: Statistics Denmark"
+  ) +
+  theme_minimal(base_size = 16) +
+  theme(
+    plot.title = element_text(size = 22, face = "bold"),
+    plot.subtitle = element_text(size = 16),
+    axis.title = element_text(size = 15),
+    axis.text = element_text(size = 13),
+    legend.position = "bottom",
+    legend.title = element_text(size = 14),
+    legend.text = element_text(size = 13)
+  ) +
+  transition_reveal(along = year)
+```
+
+## Render and save the GIF
+
+```{r render-animation}
+immigration_gif <- animate(
+  immigration_plot,
+  nframes = 240,
+  fps = 20,
+  width = 1200,
+  height = 800,
+  renderer = gifski_renderer()
+)
+
+anim_save(
+  filename = "Iran_Ukraine_immigration.gif",
+  animation = immigration_gif
+)
+
+immigration_gif
+```
